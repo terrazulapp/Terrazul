@@ -1348,12 +1348,8 @@ async function buscarUFAutomatico(){
   document.getElementById('nm-uf-sii-link').title = `Ver UF ${MESES_NOMBRES[mes-1]} ${anio} en SII`;
   document.getElementById('nm-uf-sii-link').textContent = `🔗 Ver ${MESES_NOMBRES[mes-1]} ${anio} en SII`;
 
-  // Calcular día hábil más cercano al 5
-  const dia5 = new Date(anio, mes-1, 5);
-  const diaSemana = dia5.getDay();
-  let diaConsulta = 5;
-  if(diaSemana === 6) diaConsulta = 7;
-  if(diaSemana === 0) diaConsulta = 6;
+  // Siempre la UF del día 5 (fecha de emisión), aunque caiga sábado o domingo: la UF existe todos los días
+  const diaConsulta = 5;
 
   document.getElementById('nm-uf-msg').textContent = `⏳ Buscando UF del ${diaConsulta} de ${MESES_NOMBRES[mes-1]} ${anio}...`;
   document.getElementById('nm-uf-confirm').style.display = 'none';
@@ -1860,6 +1856,14 @@ function renderListaCorreos(){
   cont.innerHTML = html;
 }
 
+// Concepto dentro de una frase: primera letra en minúscula, salvo siglas (DJ1929, F22, IVA…)
+function conceptoEnTexto(c){
+  const t = String(c||'').trim(); if(!t) return t;
+  const primera = t.split(/\s+/)[0];
+  const esSigla = primera.length > 1 && primera === primera.toUpperCase();
+  return esSigla ? t : t.charAt(0).toLowerCase() + t.slice(1);
+}
+
 // Saludo: el definido en la ficha del cliente manda; si no hay, se genera desde el nombre
 function saludoCliente(cli){ return (cli && cli.saludo) ? cli.saludo : generarSaludo((cli&&cli.contacto)||''); }
 
@@ -1918,14 +1922,14 @@ ${cfg.firmante}`,
     return {
       texto: `${sal},
 
-Junto con saludar, adjunto factura emitida a ${fila.razon} por ${fila.desc}.
+Junto con saludar, adjunto factura emitida a ${fila.razon} por ${conceptoEnTexto(fila.desc)}.
 
 Los datos para la transferencia son los siguientes:
 ${datosTxt}
 
 Saludos,
 ${cfg.firmante}`,
-      html: `${sal},<br><br>Junto con saludar, adjunto factura emitida a ${fila.razon} por ${fila.desc}.<br><br>Los datos para la transferencia son los siguientes:${datosHTML}<br><br>Saludos,<br>${cfg.firmante}`
+      html: `${sal},<br><br>Junto con saludar, adjunto factura emitida a ${fila.razon} por ${conceptoEnTexto(fila.desc)}.<br><br>Los datos para la transferencia son los siguientes:${datosHTML}<br><br>Saludos,<br>${cfg.firmante}`
     };
   }
   return {
@@ -3301,8 +3305,15 @@ async function procesarFacturaPDF(mesIdx, filaIdx, buffer, { auto=false } = {}){
   }
 
   const nombre = `FE-${datos.folio} Terrazul - ${f.razon} ${padMes(m.mes)}-${m.anio}.pdf`;
-  const resp = await apiPost({ action:'upload-pdf', filename:nombre, mimeType:'application/pdf', data: arrayBufferToBase64(buffer) });
-  if(!resp.ok) return { ok:false, error: 'Error al subir a Drive: ' + (resp.error||'sin respuesta') };
+  // Subida con reintentos: un rechazo o corte puntual no debe dejar la factura sin registrar
+  const datosB64 = arrayBufferToBase64(buffer);
+  let resp = null;
+  for(let intento=1; intento<=3; intento++){
+    resp = await apiPost({ action:'upload-pdf', filename:nombre, mimeType:'application/pdf', data: datosB64 });
+    if(resp && resp.ok) break;
+    if(intento < 3) await new Promise(r=>setTimeout(r, 2000*intento));
+  }
+  if(!resp || !resp.ok) return { ok:false, error: 'Error al subir a Drive (3 intentos): ' + ((resp&&resp.error)||'sin respuesta') };
 
   f.folio  = datos.folio;
   f.pdfUrl = resp.url;
