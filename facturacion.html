@@ -680,16 +680,6 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
         <div><label class="fl">Tarifa por empresa (UF)</label><input type="number" id="cli-tarifa" step="0.01" placeholder="5.58"></div>
       </div>
       <div style="border-top:1px solid var(--gray-200);padding-top:14px;margin-bottom:10px">
-        <div class="stitle" style="font-size:13px;margin-bottom:4px">🧾 Datos SII del receptor</div>
-        <div style="font-size:11px;color:var(--gray-400);margin-bottom:10px">Se usan al emitir en el SII (la ciudad del receptor es obligatoria allá).</div>
-        <div class="fg">
-          <div class="fg-full"><label class="fl">Giro</label><input type="text" id="cli-giro" placeholder="Asesorías y consultorías"></div>
-          <div class="fg-full"><label class="fl">Dirección</label><input type="text" id="cli-direccion" placeholder="Av. Apoquindo 1234, of. 56"></div>
-          <div><label class="fl">Comuna</label><input type="text" id="cli-comuna" placeholder="Las Condes"></div>
-          <div><label class="fl">Ciudad</label><input type="text" id="cli-ciudad" placeholder="Santiago"></div>
-        </div>
-      </div>
-      <div style="border-top:1px solid var(--gray-200);padding-top:14px;margin-bottom:10px">
         <div class="stitle" style="font-size:13px;margin-bottom:10px">📧 Contacto de Correo</div>
         <div class="fg">
           <div><label class="fl">Dirigido a</label><input type="text" id="cli-contacto" placeholder="Martha y Guillermo" oninput="cliSaludoPreview()"></div>
@@ -1137,9 +1127,8 @@ async function cargarDesdeSheets(){
         grupo:    r[5]==='TRUE'||r[5]===true,
         activo:   r[6]==='TRUE'||r[6]===true,
         tipo:     r[7]||'',
-        giro:     r[8]||'', direccion: r[9]||'', comuna: r[10]||'', ciudad: r[11]||'',
-        desdeMes: parseInt(r[12])||null, desdeAnio: parseInt(r[13])||null,
-        hastaMes: parseInt(r[14])||null, hastaAnio: parseInt(r[15])||null
+        desdeMes: parseInt(r[hdr.indexOf('desdeMes')])||null, desdeAnio: parseInt(r[hdr.indexOf('desdeAnio')])||null,
+        hastaMes: parseInt(r[hdr.indexOf('hastaMes')])||null, hastaAnio: parseInt(r[hdr.indexOf('hastaAnio')])||null
       }));
       DB.clientes.forEach(c=>{
         const p = previos[c.clave]; if(!p) return;
@@ -2596,10 +2585,7 @@ function renderClientes(){
         <strong>Email:</strong> ${[c.email1,c.email2].filter(Boolean).join(', ')||'—'} · 
         <strong>CC:</strong> ${c.cc||'—'}
       </div>
-      <div style="margin-top:6px;font-size:11px;color:var(--gray-600)">
-        <strong>SII:</strong> ${[c.giro,c.direccion,c.comuna,c.ciudad].filter(Boolean).map(escCli).join(' · ') || '<span style="color:var(--amber)">sin datos de receptor</span>'}
-        ${(c.rut && !validarRut(c.rut)) ? ' · <span style="color:var(--red,#b42318)">⚠️ RUT inválido</span>' : ''}
-      </div>
+      ${(c.rut && !validarRut(c.rut)) ? '<div style="margin-top:6px;font-size:11px;color:var(--red,#b42318)">⚠️ RUT inválido</div>' : ''}
       <details style="margin-top:8px">
         <summary style="font-size:11px;cursor:pointer;color:var(--navy,#1f3a5f)">📄 Historial de facturas</summary>
         <div style="margin-top:8px">${historialClienteHTML(c)}</div>
@@ -2622,7 +2608,6 @@ function abrirModalCliente(i){
   document.getElementById('cli-email2').value = c ? (c.email2||'') : '';
   document.getElementById('cli-cc').value = c ? (c.cc||'') : '';
   document.getElementById('cli-saludo').value = c ? (c.saludo||'') : '';
-  ['giro','direccion','comuna','ciudad'].forEach(k=>{ document.getElementById('cli-'+k).value = c ? (c[k]||'') : ''; });
   document.getElementById('cli-rut-msg').textContent = '';
   document.getElementById('cli-error').style.display = 'none';
   document.getElementById('cli-grupo').checked = c ? (c.grupo||false) : false;
@@ -2736,10 +2721,6 @@ async function guardarCliente(){
     email2: document.getElementById('cli-email2').value.trim(),
     cc: document.getElementById('cli-cc').value.trim(),
     saludo: document.getElementById('cli-saludo').value.trim(),
-    giro: document.getElementById('cli-giro').value.trim(),
-    direccion: document.getElementById('cli-direccion').value.trim(),
-    comuna: document.getElementById('cli-comuna').value.trim(),
-    ciudad: document.getElementById('cli-ciudad').value.trim(),
     grupo: document.getElementById('cli-grupo').checked,
     activo: document.getElementById('cli-activo').checked,
     desdeMes:  parseInt(document.getElementById('cli-desde-mes').value)||null,
@@ -3299,9 +3280,9 @@ function abrirSII(){
 // ===== SINCRONIZACIÓN CON SHEETS =====
 async function syncClientes(){
   try {
-    const rows = [['clave','rut','razon','empresas','tarifa','grupo','activo','tipo','giro','direccion','comuna','ciudad','desdeMes','desdeAnio','hastaMes','hastaAnio']];
+    const rows = [['clave','rut','razon','empresas','tarifa','grupo','activo','tipo','desdeMes','desdeAnio','hastaMes','hastaAnio']];
     DB.clientes.forEach(c => rows.push([c.clave,c.rut||'',c.razon||'',c.empresas||0,c.tarifa||0,c.grupo?'TRUE':'FALSE',c.activo!==false?'TRUE':'FALSE',c.tipo||'',
-      c.giro||'',c.direccion||'',c.comuna||'',c.ciudad||'',c.desdeMes||'',c.desdeAnio||'',c.hastaMes||'',c.hastaAnio||'']));
+      c.desdeMes||'',c.desdeAnio||'',c.hastaMes||'',c.hastaAnio||'']));
     await apiPost({ action:'write', sheet:'Clientes', data:rows });
 
     // Sincronizar contactos también
